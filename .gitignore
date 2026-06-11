@@ -1,0 +1,42 @@
+# 环境变量（包含API密钥，绝对不能上传！）
+.env
+
+# Python 虚拟环境
+.venv/
+.venv-1/
+venv/
+env/
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 数据库文件
+*.db
+*.sqlite
+*.sqlite3
+
+# 生成的办公文件
+*.docx
+*.xlsx
+
+# 日志文件
+*.log
+logs/
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/

@@ -1,0 +1,14 @@
+{
+  "admin": {
+    "password_hash": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "display_name": "管理员",
+    "role": "admin",
+    "created_at": "2025-01-01T00:00:00"
+  },
+  "leilei": {
+    "password_hash": "0adeb17eefcf52d466f0e5e0730dd02e4fa0426c803b968eac6caf0ed2e0bff3",
+    "display_name": "leilei",
+    "role": "user",
+    "created_at": "2026-06-08T18:08:27.828210"
+  }
+}

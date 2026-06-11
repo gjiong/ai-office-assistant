@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>对话 — AI 办公助手</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 h-screen flex flex-col">
+
+<!-- Navbar -->
+<nav class="bg-white border-b shadow-sm px-6 py-3 flex items-center justify-between">
+  <a href="/chat" class="flex items-center gap-2 text-xl font-bold text-slate-800">
+    <span>🤖</span> AI 办公助手
+  </a>
+  <div class="flex items-center gap-4">
+    <a href="/chat" class="text-blue-600 font-medium text-sm">对话</a>
+    <a href="/history" class="text-slate-500 hover:text-slate-700 font-medium text-sm">历史</a>
+    <a href="/api/auth/logout" class="text-slate-400 hover:text-red-500 text-sm">退出</a>
+  </div>
+</nav>
+
+<!-- Chat Area -->
+<main class="flex-1 overflow-y-auto px-4 py-6 max-w-5xl w-full mx-auto" id="chat-messages">
+  <div class="text-center text-slate-400 mt-20 mb-8" id="welcome-msg">
+    <div class="text-6xl mb-4">🤖</div>
+    <h2 class="text-xl font-bold text-slate-600 mb-2">AI 职场办公助手</h2>
+    <p class="text-sm">告诉我你需要什么，我来帮你完成</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-2">
+      <button onclick="sendPreset(this)" data-msg="帮我生成一个周报文档，标题是本周工作总结"
+              class="px-3 py-1.5 bg-blue-50 text-blue-700 text-sm rounded-full hover:bg-blue-100 transition border border-blue-100">
+        📄 生成周报</button>
+      <button onclick="sendPreset(this)" data-msg="创建一个Excel表格，包含姓名、年龄、部门三列，并添加5条数据"
+              class="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-sm rounded-full hover:bg-emerald-100 transition border border-emerald-100">
+        📊 创建Excel</button>
+      <button onclick="sendPreset(this)" data-msg="发送一条钉钉消息，通知大家下午3点开会"
+              class="px-3 py-1.5 bg-orange-50 text-orange-700 text-sm rounded-full hover:bg-orange-100 transition border border-orange-100">
+        💬 发消息</button>
+    </div>
+  </div>
+</main>
+
+<!-- Input Bar -->
+<footer class="bg-white border-t px-4 py-4">
+  <form id="chat-form" onsubmit="sendMessage(event)" class="max-w-5xl mx-auto flex gap-3">
+    <input type="text" id="msg-input"
+           placeholder="描述你的任务，比如：帮我生成一个Word文档..."
+           class="flex-1 px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-sm" />
+    <button type="submit"
+            class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-semibold text-sm transition shadow-md flex items-center gap-2">
+      <span id="btn-text">发送</span>
+      <span id="btn-spinner" class="hidden animate-spin">⏳</span>
+    </button>
+  </form>
+</footer>
+
+<!-- Poll logic -->
+<script>
+let activeTaskId = null;
+let polling = null;
+
+function addMessage(role, content, extra) {
+  const div = document.createElement('div');
+  div.className = role === 'user'
+    ? 'flex justify-end mb-4'
+    : 'flex justify-start mb-4';
+
+  let html = '';
+  if (role === 'user') {
+    html = `<div class="bg-blue-600 text-white px-4 py-3 rounded-2xl max-w-lg text-sm">${escapeHtml(content)}</div>`;
+  } else {
+    let badge = '';
+    if (extra && extra.score) {
+      const pct = (extra.score * 100).toFixed(0);
+      const color = pct >= 80 ? 'text-emerald-600 bg-emerald-50' : 'text-amber-600 bg-amber-50';
+      badge = `<span class="${color} text-xs px-2 py-0.5 rounded-full ml-2">质量 ${pct}%</span>`;
+    }
+    html = `<div class="bg-white border shadow-sm px-4 py-3 rounded-2xl max-w-xl text-sm text-slate-700 leading-relaxed">
+      ${content.replace(/\n/g, '<br>')}${badge}
+    </div>`;
+  }
+  div.innerHTML = html;
+
+  const welcome = document.getElementById('welcome-msg');
+  if (welcome) welcome.remove();
+
+  document.getElementById('chat-messages').appendChild(div);
+  document.getElementById('chat-messages').scrollTop = document.getElementById('chat-messages').scrollHeight;
+}
+
+function sendPreset(el) {
+  document.getElementById('msg-input').value = el.dataset.msg;
+  document.getElementById('chat-form').dispatchEvent(new Event('submit'));
+}
+
+function sendMessage(e) {
+  e.preventDefault();
+  const input = document.getElementById('msg-input');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  addMessage('user', msg);
+  input.value = '';
+  setSending(true);
+
+  fetch('/api/v1/tasks/chat', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({message: msg})
+  })
+  .then(r => r.json())
+  .then(data => {
+    setSending(false);
+    activeTaskId = data.task_id;
+    addMessage('bot', '⏳ 任务已提交，正在执行中...');
+    startPolling(activeTaskId);
+  })
+  .catch(err => {
+    setSending(false);
+    addMessage('bot', '❌ 提交失败: ' + err.message);
+  });
+}
+
+function setSending(sending) {
+  document.getElementById('msg-input').disabled = sending;
+  document.getElementById('btn-text').className = sending ? 'hidden' : '';
+  document.getElementById('btn-spinner').className = sending ? 'animate-spin' : 'hidden';
+}
+
+function startPolling(taskId) {
+  if (polling) clearInterval(polling);
+  polling = setInterval(() => {
+    fetch(`/api/v1/tasks/${taskId}`)
+      .then(r => r.json())
+      .then(st => {
+        if (st.status === 'completed') {
+          clearInterval(polling);
+          polling = null;
+          let out = st.final_output || '任务完成';
+          if (st.quality_score) {
+            out += `\n\n⭐ 质量评分: ${(st.quality_score*100).toFixed(0)}/100`;
+          }
+          if (st.subtasks && st.subtasks.length > 0) {
+            out += '\n\n📋 子任务:';
+            st.subtasks.forEach(t => {
+              const icon = t.status === 'completed' ? '✅' : '❌';
+              out += `\n  ${icon} ${t.title} [${t.tool_type}]`;
+            });
+          }
+          addMessage('bot', out, {score: st.quality_score});
+        } else if (st.status === 'failed') {
+          clearInterval(polling);
+          polling = null;
+          addMessage('bot', '❌ 执行失败: ' + (st.error || '未知错误'));
+        }
+      })
+      .catch(() => {});
+  }, 1500);
+}
+
+function escapeHtml(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  return d.innerHTML;
+}
+</script>
+</body>
+</html>
